@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12141a">
+<title>Chess Helper - Stockfish</title>
+<style>
+  :root{
+    --bg:#12141a; --card:#1c1f28; --card2:#242835; --line:#2f3444;
+    --text:#eceef4; --muted:#98a0b3; --green:#3ddc84; --blue:#5b8def; --red:#ff6b6b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+  button,select,input{font:inherit;color:inherit;touch-action:manipulation}
+
+  .app{
+    height:100dvh;display:grid;gap:10px;padding:10px;
+    padding-top:max(10px,env(safe-area-inset-top));
+    padding-bottom:max(10px,env(safe-area-inset-bottom));
+    padding-left:max(10px,env(safe-area-inset-left));
+    padding-right:max(10px,env(safe-area-inset-right));
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto auto;
+    overflow-y:auto;align-content:start;
+  }
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+
+  /* ---- info card ---- */
+  #info{display:flex;align-items:center;gap:12px;min-height:68px}
+  #infotext{flex:1;min-width:0}
+  #status{font-size:.95rem;line-height:1.3;white-space:pre-line}
+  #turn{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;border:1px solid #888;vertical-align:-1px}
+  #bestbox{text-align:right;flex:none}
+  #best{font-size:1.9rem;font-weight:800;color:var(--green);line-height:1}
+  #bestscore{font-size:.8rem;color:var(--muted);margin-top:3px;min-height:1em}
+
+  /* ---- board ---- */
+  #stage{position:relative;width:100%;aspect-ratio:1;max-width:calc(100dvh - 200px);margin:0 auto;min-height:0;min-width:0}
+  canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer;border-radius:10px}
+  .overlay{position:absolute;inset:0;background:rgba(10,12,18,.78);backdrop-filter:blur(3px);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:5;border-radius:10px;padding:16px;text-align:center}
+  .overlay h2{margin:0 0 4px;font-size:1.3rem}
+  .big{width:min(220px,70%);padding:14px;font-size:1.1rem;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--card2);cursor:pointer}
+  .big:active{transform:scale(.97)}
+  #pw{background:#f1f1f1;color:#111}#pb{background:#0b0b0d;color:#fff}
+  #promo{display:none}
+  #promo .opts{display:flex;gap:10px}
+  #promo button{width:64px;height:64px;font-size:2.4rem;border-radius:12px;border:1px solid var(--line);background:var(--card2);cursor:pointer;line-height:1}
+  #promo.w button{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000}
+  #promo.b button{color:#111;text-shadow:0 0 1px #fff}
+
+  /* ---- controls ---- */
+  #controls{display:flex;flex-direction:column;gap:10px;min-height:0}
+  #lines{display:flex;flex-direction:column;gap:6px;min-height:20px}
+  .ln{display:flex;align-items:center;gap:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.95rem;
+      background:var(--card2);border-radius:10px;padding:8px 10px}
+  .ln i{width:10px;height:10px;border-radius:50%;flex:none}
+  .ln b{flex:1}
+  .ln span{color:var(--muted)}
+  .empty{color:var(--muted);font-size:.9rem;padding:4px 2px}
+  .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .btn{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:13px 6px;font-weight:600;cursor:pointer;min-height:48px}
+  .btn:active{background:#2e3345}
+  .btn.warn{color:var(--red)}
+  .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+  .seg label{text-align:center;padding:10px;border-radius:9px;cursor:pointer;font-weight:600;color:var(--muted)}
+  .seg input{display:none}
+  .seg input:checked+span{display:block;background:var(--green);color:#06210f;border-radius:9px;margin:-10px;padding:10px}
+  .set{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 2px}
+  .set select{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+  .switch{position:relative;width:50px;height:30px;flex:none}
+  .switch input{opacity:0;width:100%;height:100%;margin:0;position:absolute;inset:0;z-index:2;cursor:pointer}
+  .switch i{position:absolute;inset:0;background:#3a4052;border-radius:20px;transition:.2s}
+  .switch i::after{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+  .switch input:checked+i{background:var(--green)}
+  .switch input:checked+i::after{transform:translateX(20px)}
+  .tip{font-size:.8rem;color:var(--muted);line-height:1.45}
+  .err{color:var(--red);font-size:.85rem}
+  .err:empty{display:none}
+
+  /* ---- wide / landscape: board left, panel right ---- */
+  @media (min-aspect-ratio:1/1) and (min-width:640px){
+    .app{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+    #stage{grid-column:1;grid-row:1/3;max-width:none;width:auto;height:100%;max-height:100%;aspect-ratio:auto;margin:0}
+    #info{grid-column:2;grid-row:1}
+    #controls{grid-column:2;grid-row:2;overflow-y:auto;padding-right:2px}
+  }
+  /* tiny phones in portrait */
+  @media (max-width:360px){
+    #best{font-size:1.6rem}.btn{padding:11px 4px;font-size:.9rem}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div id="info" class="card">
+    <div id="infotext"><div id="status">Loading engine…</div></div>
+    <div id="bestbox"><div id="best"></div><div id="bestscore"></div></div>
+  </div>
+
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="pick" class="overlay">
+      <h2>Which side are you playing?</h2>
+      <button class="big" id="pw">&#9812; White</button>
+      <button class="big" id="pb">&#9818; Black</button>
+    </div>
+    <div id="promo" class="overlay">
+      <h2>Promote to</h2>
+      <div class="opts">
+        <button data-p="q">&#9819;</button><button data-p="r">&#9820;</button>
+        <button data-p="b">&#9821;</button><button data-p="n">&#9822;</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div id="lines" class="card"><div class="empty">Best moves will appear here.</div></div>
+
+    <div class="btns">
+      <button class="btn" id="undo">↶ Undo</button>
+      <button class="btn" id="flip">⇅ Flip</button>
+      <button class="btn warn" id="new">New game</button>
+    </div>
+
+    <div class="card">
+      <div class="seg">
+        <label><input type="radio" name="side" value="w"><span>White</span></label>
+        <label><input type="radio" name="side" value="b"><span>Black</span></label>
+      </div>
+      <div class="set" style="margin-top:8px">
+        <span>Auto-play my best move</span>
+        <span class="switch"><input type="checkbox" id="auto" checked><i></i></span>
+      </div>
+      <div class="set"><span>Think time</span>
+        <select id="time">
+          <option value="500">0.5 s</option><option value="1000">1 s</option>
+          <option value="1500" selected>1.5 s</option><option value="3000">3 s</option><option value="6000">6 s</option>
+        </select></div>
+      <div class="set"><span>Candidate lines</span>
+        <select id="lines_n"><option>1</option><option>2</option><option selected>3</option></select></div>
+    </div>
+
+    <div class="tip">Tap a piece, then a square (or drag). Move the opponent's pieces for them; your best move is played automatically. Wrong move? Tap Undo. Positive score = good for you. Keys: U undo, F flip.</div>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+(() => {
+  const LIGHT="#f0d9b5", DARK="#b58863", LAST="#cdd26a", SEL="#7fc97f", CHECK="#e55353";
+  const BEST="#1f9d3a", ALT="#4a78c2";
+  const GLYPH={k:"\u265a",q:"\u265b",r:"\u265c",b:"\u265d",n:"\u265e",p:"\u265f\uFE0E"};
+  const FILES="abcdefgh";
+  const $=id=>document.getElementById(id);
+  const cv=$("cv"), ctx=cv.getContext("2d");
+
+  let game=new Chess(), me=null, flipped=false;
+  let sel=null, pressSq=null, flash=null, noAuto=false, pendingPromo=null;
+  let suggestions=[];
+  let W=0,H=0,sq=40,ox=0,oy=0,dpr=1;
+
+  /* ---------- geometry ---------- */
+  function resize(){
+    const r=cv.getBoundingClientRect(); dpr=window.devicePixelRatio||1;
+    W=r.width; H=r.height;
+    cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+    sq=Math.max(20,Math.floor(Math.min(W,H)/8));
+    ox=Math.max(0,Math.floor((W-8*sq)/2)); oy=Math.max(0,Math.floor((H-8*sq)/2));
+    draw();
+  }
+  new ResizeObserver(resize).observe($("stage"));
+  const xy=n=>{const f=FILES.indexOf(n[0]),r=+n[1]-1;return [ox+(flipped?7-f:f)*sq,oy+(flipped?r:7-r)*sq];};
+  const ctr=n=>{const [x,y]=xy(n);return [x+sq/2,y+sq/2];};
+  function sqAt(px,py){
+    px-=ox;py-=oy; if(px<0||py<0) return null;
+    const c=Math.floor(px/sq), rw=Math.floor(py/sq); if(c>7||rw>7) return null;
+    return FILES[flipped?7-c:c]+((flipped?rw:7-rw)+1);
+  }
+
+  /* ---------- drawing ---------- */
+  function draw(){
+    ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+    const hist=game.history({verbose:true}), last=hist[hist.length-1], b=game.board();
+    let kingSq=null;
+    if(game.in_check()) for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+      const p=b[r][f]; if(p&&p.type==="k"&&p.color===game.turn()) kingSq=FILES[f]+(8-r);
+    }
+    for(let f=0;f<8;f++)for(let r=0;r<8;r++){
+      const n=FILES[f]+(r+1), [x,y]=xy(n);
+      let c=(f+r)%2===1?LIGHT:DARK;
+      if(last&&(n===last.from||n===last.to)) c=LAST;
+      if(n===sel) c=SEL;
+      if(n===kingSq) c=CHECK;
+      ctx.fillStyle=c; ctx.fillRect(x,y,sq,sq);
+    }
+    const pad=Math.max(4,sq/11);
+    ctx.font=`600 ${Math.max(8,sq*.15)}px system-ui,sans-serif`; ctx.fillStyle="#6b5a45";
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    for(let i=0;i<8;i++){
+      const f=flipped?7-i:i, r=flipped?i:7-i;
+      ctx.fillText(FILES[f],ox+i*sq+sq-pad,oy+8*sq-pad);
+      ctx.fillText(r+1,ox+pad,oy+i*sq+pad+1);
+    }
+    ctx.font=`${Math.max(10,sq*.72)}px "Segoe UI Symbol","Apple Symbols","DejaVu Sans","Noto Sans Symbols 2",sans-serif`;
+    ctx.lineJoin="round";
+    for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+      const p=b[r][f]; if(!p) continue;
+      const [cx,cy]=ctr(FILES[f]+(8-r)), g=GLYPH[p.type];
+      if(p.color==="w"){
+        ctx.lineWidth=Math.max(2,sq/16); ctx.strokeStyle="#1a1a1a"; ctx.strokeText(g,cx,cy+sq*.03);
+        ctx.fillStyle="#fff";
+      } else ctx.fillStyle="#111";
+      ctx.fillText(g,cx,cy+sq*.03);
+    }
+    if(sel){
+      ctx.strokeStyle=ctx.fillStyle="#2a7a2a";
+      for(const m of game.moves({square:sel,verbose:true})){
+        const [cx,cy]=ctr(m.to); ctx.beginPath();
+        if(m.captured||m.flags.includes("e")){ctx.lineWidth=Math.max(2,sq*.06);ctx.arc(cx,cy,sq*.4,0,7);ctx.stroke();}
+        else{ctx.arc(cx,cy,Math.max(4,sq*.13),0,7);ctx.fill();}
+      }
+    }
+    for(let i=suggestions.length-1;i>=0;i--){
+      const u=suggestions[i].uci; arrow(ctr(u.slice(0,2)),ctr(u.slice(2,4)),i===0);
+    }
+  }
+  function arrow([x1,y1],[x2,y2],best){
+    const w=best?Math.max(4,sq*.13):Math.max(2.5,sq*.06);
+    const hl=best?sq*.32:sq*.24, hw=best?sq*.36:sq*.25;
+    const a=Math.atan2(y2-y1,x2-x1), bx=x2-Math.cos(a)*hl, by=y2-Math.sin(a)*hl;
+    ctx.save(); ctx.strokeStyle=ctx.fillStyle=best?BEST:ALT; ctx.lineWidth=w; ctx.lineCap="round"; ctx.globalAlpha=best?.92:.8;
+    if(!best) ctx.setLineDash([7,5]);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(bx,by); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x2,y2);
+    ctx.lineTo(bx+Math.cos(a+Math.PI/2)*hw/2,by+Math.sin(a+Math.PI/2)*hw/2);
+    ctx.lineTo(bx+Math.cos(a-Math.PI/2)*hw/2,by+Math.sin(a-Math.PI/2)*hw/2);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  /* ---------- status / panel ---------- */
+  const cname=c=>c==="w"?"White":"Black";
+  function status(){
+    let t;
+    if(flash) t=flash;
+    else if(!me) t="Choose your side to start.";
+    else if(game.game_over()) t="Game over: "+(game.in_checkmate()?(game.turn()==="w"?"0-1":"1-0")+" (checkmate)":"½-½ (draw)");
+    else if(game.turn()===me) t=`YOUR turn (${cname(me)})`+(suggestions.length?"":" — thinking…");
+    else t=`OPPONENT's turn${game.history().length?"":" (White moves first)"}\nMove a ${cname(game.turn()).toUpperCase()} piece for them.`;
+    const dot=!flash&&me&&!game.game_over()?`<span id="turn" style="background:${game.turn()==="w"?"#fff":"#111"}"></span>`:"";
+    $("status").innerHTML=dot+t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  }
+  function showSuggestions(){
+    $("best").textContent=suggestions.length?suggestions[0].san:"";
+    $("bestscore").textContent=suggestions.length?suggestions[0].score:"";
+    const box=$("lines");
+    box.innerHTML=suggestions.length?suggestions.map((s,i)=>
+      `<div class="ln"><i style="background:${i?ALT:BEST}"></i><b>${i+1}. ${s.san}</b><span>${s.score}</span></div>`).join("")
+      :'<div class="empty">'+(me?"Thinking…":"Best moves will appear here.")+'</div>';
+    status(); draw();
+  }
+
+  /* ---------- engine ---------- */
+  let eng=null, ready=false, searching=false, ignore=0, curFen="", lines={}, raf=0;
+  function startEngine(){
+    try{
+      const src="https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js";
+      eng=new Worker(URL.createObjectURL(new Blob([`importScripts('${src}');`],{type:"application/javascript"})));
+    }catch(e){
+      $("err").textContent="Engine can't run inside a preview sandbox. Download this file and open it directly in Chrome/Safari/Firefox.";
+      $("status").textContent="Engine unavailable here"; return;
+    }
+    eng.onerror=()=>{$("err").textContent="Engine failed to load. Open this file directly (not in a preview) and check your internet.";$("status").textContent="Engine unavailable";};
+    eng.onmessage=e=>onEng(String(e.data));
+    eng.postMessage("uci");
+  }
+  function onEng(l){
+    if(l==="uciok"){eng.postMessage("setoption name Hash value 32");eng.postMessage("isready");}
+    else if(l==="readyok"){ready=true;analyse();}
+    else if(l.startsWith("info")&&l.includes(" pv ")){
+      if(ignore) return;
+      const t=l.split(" "), g=k=>{const i=t.indexOf(k);return i<0?null:t[i+1]};
+      const si=t.indexOf("score"); if(si<0||t.includes("lowerbound")||t.includes("upperbound")) return;
+      const mpv=+(g("multipv")||1), kind=t[si+1], v=+t[si+2];
+      lines[mpv]={uci:t[t.indexOf("pv")+1],score:kind==="mate"?(v>0?"M"+v:"-M"+Math.abs(v)):((v>0?"+":"")+(v/100).toFixed(2))};
+      if(!raf) raf=requestAnimationFrame(()=>{raf=0;publish();});
+    }
+    else if(l.startsWith("bestmove")){
+      if(ignore){ignore--; if(!ignore) go(); return;}
+      searching=false; publish();
+      if($("auto").checked&&!noAuto&&curFen===game.fen()&&game.turn()===me&&!game.game_over()&&suggestions.length){
+        const u=suggestions[0].uci;
+        if(game.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||"q"})){sel=null;analyse();}
+      }
+    }
+  }
+  function publish(){
+    if(curFen!==game.fen()) return;
+    const tmp=new Chess(curFen), out=[];
+    for(const k of Object.keys(lines).sort()){
+      const u=lines[k].uci, m=tmp.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||"q"});
+      if(m){tmp.undo(); out.push({uci:u,san:m.san,score:lines[k].score});}
+    }
+    suggestions=out; showSuggestions();
+  }
+  function analyse(){
+    suggestions=[]; lines={}; showSuggestions();
+    if(!ready||game.game_over()||game.turn()!==me){ if(searching){ignore++;eng.postMessage("stop");} return; }
+    if(searching){ignore++;eng.postMessage("stop");} else go();
+  }
+  function go(){
+    curFen=game.fen(); searching=true; lines={};
+    eng.postMessage("setoption name MultiPV value "+$("lines_n").value);
+    eng.postMessage("position fen "+curFen);
+    eng.postMessage("go movetime "+$("time").value);
+  }
+
+  /* ---------- input ---------- */
+  function say(msg){flash=msg;status();setTimeout(()=>{flash=null;status();},2200);}
+  const legalTo=(from,to)=>game.moves({square:from,verbose:true}).some(m=>m.to===to);
+  cv.addEventListener("pointerdown",e=>{
+    if(!me) return;
+    const r=cv.getBoundingClientRect(), s=sqAt(e.clientX-r.left,e.clientY-r.top); if(!s) return;
+    pressSq=s;
+    if(sel&&legalTo(sel,s)){tryMove(sel,s);pressSq=null;return;}
+    const p=game.get(s);
+    if(p&&p.color===game.turn()) sel=s;
+    else{ sel=null; if(p&&!game.game_over()) say(`It is ${cname(game.turn()).toUpperCase()}'s turn!\nMove a ${cname(game.turn())} piece first.`); }
+    draw();
+  });
+  cv.addEventListener("pointerup",e=>{
+    const r=cv.getBoundingClientRect(), s=sqAt(e.clientX-r.left,e.clientY-r.top);
+    if(sel&&pressSq&&s&&s!==pressSq&&legalTo(sel,s)) tryMove(sel,s);
+    pressSq=null;
+  });
+  function tryMove(from,to){
+    const p=game.get(from);
+    if(p.type==="p"&&(to[1]==="8"||to[1]==="1")){
+      pendingPromo={from,to}; $("promo").className="overlay "+p.color; $("promo").style.display="flex"; return;
+    }
+    doMove(from,to);
+  }
+  function doMove(from,to,promo){
+    game.move({from,to,promotion:promo}); noAuto=false; sel=null; analyse();
+  }
+  $("promo").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    $("promo").style.display="none";
+    if(pendingPromo){const {from,to}=pendingPromo;pendingPromo=null;doMove(from,to,b.dataset.p);}
+  });
+
+  /* ---------- buttons ---------- */
+  function chooseSide(c){
+    me=c; flipped=c==="b"; sel=null; noAuto=false;
+    document.querySelectorAll("input[name=side]").forEach(r=>r.checked=r.value===c);
+    $("pick").style.display="none"; analyse();
+  }
+  function askSide(){
+    me=null; sel=null; noAuto=false; flipped=false;
+    document.querySelectorAll("input[name=side]").forEach(r=>r.checked=false);
+    $("pick").style.display="flex"; analyse();
+  }
+  $("pw").onclick=()=>chooseSide("w");
+  $("pb").onclick=()=>chooseSide("b");
+  document.querySelectorAll("input[name=side]").forEach(r=>r.onchange=()=>chooseSide(r.value));
+  const undo=()=>{if(game.undo()){sel=null;noAuto=true;analyse();}};
+  $("undo").onclick=undo;
+  $("new").onclick=()=>{game.reset();askSide();};
+  $("flip").onclick=()=>{flipped=!flipped;draw();};
+  $("time").onchange=$("lines_n").onchange=()=>analyse();
+  $("auto").onchange=()=>{noAuto=false;analyse();};
+  addEventListener("keydown",e=>{
+    if(/SELECT|INPUT/.test(e.target.tagName)) return;
+    if(e.key==="u"||e.key==="U") undo();
+    if(e.key==="f"||e.key==="F") $("flip").click();
+  });
+
+  resize(); showSuggestions(); startEngine();
+})();
+</script>
+</body>
+</html>
