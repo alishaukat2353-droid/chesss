@@ -87,6 +87,15 @@
     #info{grid-column:2;grid-row:1}
     #controls{grid-column:2;grid-row:2;overflow-y:auto;padding-right:2px}
   }
+  #info[hidden]{display:none}
+  /* phones held upright: edge-to-edge board in the middle, options below the fold */
+  @media (orientation:portrait){
+    .app{display:block;padding:0}
+    #stage{max-width:none;margin:max(0px,calc((100dvh - 100vw)/2)) 0}
+    canvas,.overlay{border-radius:0}
+    #info{margin:10px}
+    #controls{padding:0 10px max(10px,env(safe-area-inset-bottom))}
+  }
   /* tiny phones in portrait */
   @media (max-width:360px){
     #best{font-size:1.6rem}.btn{padding:11px 4px;font-size:.9rem}
@@ -245,6 +254,7 @@
   /* ---------- status / panel ---------- */
   const cname=c=>c==="w"?"White":"Black";
   function status(){
+    $("info").hidden=!game.game_over();
     let t;
     if(flash) t=flash;
     else if(!me) t="Choose your side to start.";
@@ -272,9 +282,9 @@
       eng=new Worker(URL.createObjectURL(new Blob([`importScripts('${src}');`],{type:"application/javascript"})));
     }catch(e){
       $("err").textContent="Engine can't run inside a preview sandbox. Download this file and open it directly in Chrome/Safari/Firefox.";
-      $("status").textContent="Engine unavailable here"; return;
+      $("status").textContent="Engine unavailable here"; $("info").hidden=false; return;
     }
-    eng.onerror=()=>{$("err").textContent="Engine failed to load. Open this file directly (not in a preview) and check your internet.";$("status").textContent="Engine unavailable";};
+    eng.onerror=()=>{$("err").textContent="Engine failed to load. Open this file directly (not in a preview) and check your internet.";$("status").textContent="Engine unavailable";$("info").hidden=false;};
     eng.onmessage=e=>onEng(String(e.data));
     eng.postMessage("uci");
   }
